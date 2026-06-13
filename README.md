@@ -1,36 +1,74 @@
-# AgentLedger: Multi-Agent Cost & Token Accountability Engine
+# AgentLedger
 
-## The Gap in the Landscape
-AI agent billing is currently broken for multi-agent systems. When running a swarm of 50+ agents (e.g., EV+AI Hybrid model), organizations have zero visibility into which specific agent consumed what tokens, which sub-task cost the most, or where money is being wasted. Traditional cloud cost monitoring was built for single synchronous requests, not parallel agent swarms.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![AWS](https://img.shields.io/badge/AWS-DynamoDB%20%7C%20API%20Gateway-orange.svg)](https://aws.amazon.com/)
+[![Security](https://img.shields.io/badge/security-agent--audit--trail-red.svg)](https://github.com/ojackson08/agentledger)
+[![Maintained by Merkaba AI Risk](https://img.shields.io/badge/maintained%20by-Merkaba%20AI%20Risk-blueviolet)](https://merkabacreatives.org/ai-risk)
 
-## The Solution
-**AgentLedger** is an AWS-native metering layer that wraps any multi-agent system. It assigns a unique cost ID to each agent/task, tracks token consumption in real-time, and produces a per-agent spend breakdown dashboard. Think of it as "AWS Cost Explorer, but for your AI agent team."
+**Serverless metering and audit layer for AI agents — track token usage, cost, and activity per agent in real time.**
+
+---
+
+## Overview
+
+AgentLedger is a serverless API that intercepts agent activity logs and token usage metrics, calculating exact USD costs based on model pricing (e.g., Claude 3 Opus vs Haiku). It stores an immutable ledger of all agent actions in DynamoDB and publishes custom metrics to CloudWatch. 
+
+For security and compliance, AgentLedger serves as the definitive audit trail of "who did what, when, and how much it cost" across a multi-agent swarm.
+
+---
 
 ## Architecture
-- **Amazon API Gateway:** Provides a high-throughput `/meter` endpoint for agents to report their token usage after every LLM call.
-- **AWS Lambda (Python/Boto3):** Processes incoming telemetry, calculates exact USD cost based on the specific model used (e.g., Claude 3 Opus vs Haiku), and generates unique record IDs.
-- **Amazon DynamoDB:** Stores immutable, queryable ledgers of every agent action, timestamp, and cost.
-- **Amazon CloudWatch:** Receives custom metric data (`TotalTokens`, `TotalCostUSD`) dimensioned by `AgentID`, enabling real-time Grafana/CloudWatch dashboards of agent spending.
-- **Terraform:** Infrastructure as Code for 1-click deployment.
 
-## Business Impact
-Enables organizations to safely scale from 1 agent to 50+ agents by providing granular, auditable ROI and cost tracking per agent. CFOs and Engineering VPs can now see exactly which AI workflows are profitable and which are burning tokens unnecessarily.
-
-## How to Deploy
-```bash
-cd terraform
-terraform init
-terraform apply
+```
+AI Agent (Completes task)
+    │
+    ▼
+POST /ledger (AgentID, TaskID, Tokens)
+    │
+    ▼
+API Gateway → Lambda (Cost Calculator)
+    │
+    ├── Write immutable record → DynamoDB
+    │
+    └── Publish metrics → CloudWatch (Cost per Agent)
 ```
 
-## Usage Example
-Agents send a simple POST request after completing a task:
-```json
-{
-  "agent_id": "CodeReviewAgent-01",
-  "task_id": "PR-8492",
-  "model": "claude-3-sonnet",
-  "input_tokens": 4500,
-  "output_tokens": 850
-}
-```
+---
+
+## Security Properties
+
+| Property | Implementation |
+|---|---|
+| **Immutability** | DynamoDB records are append-only; agents cannot delete their history |
+| **Authentication** | API Gateway secured via IAM or API Keys |
+| **Encryption** | DynamoDB tables encrypted at rest (KMS) |
+| **Cost Anomaly Detection** | CloudWatch alarms trigger if an agent exceeds expected spend |
+
+---
+
+## Case Study / Usage Notes
+
+**Deployment at Merkaba AI Risk Management:**
+
+AgentLedger is used to monitor the cost and activity of our internal Red Team agents. During an automated jailbreak campaign, AgentLedger detected an anomalous spike in token usage from the `redteam-runner` agent. CloudWatch triggered an alert, and the security team identified that the agent had entered an infinite loop due to a poorly formatted prompt injection target. The agent was paused, saving an estimated $400 in unnecessary token spend over the weekend.
+
+---
+
+## Integration with Merkaba Security Stack
+
+- [`ai-agent-orchestration-gateway`](https://github.com/ojackson08/ai-agent-orchestration-gateway) — Audits tasks routed through the gateway
+- [`agent-security-scanner`](https://github.com/ojackson08/agent-security-scanner) — Validates agent configs before they are allowed to log to the ledger
+
+---
+
+## License
+
+MIT License — see [LICENSE](./LICENSE) for details.
+
+---
+
+## Contact
+
+**Merkaba AI Risk Management**
+security@merkabacreatives.org
+https://merkabacreatives.org/ai-risk
